@@ -1,0 +1,41 @@
+name: Site regression
+on:
+  push:
+    branches: ['qa/site-regression-20261202']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate contact and navigation
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from collections import Counter
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.links = []
+                  self.details = 0
+                  self.summaries = 0
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if 'id' in a: self.ids.append(a['id'])
+                  if tag == 'a': self.links.append(a.get('href', ''))
+                  if tag == 'details': self.details += 1
+                  if tag == 'summary': self.summaries += 1
+          p = Page()
+          p.feed(Path('index.html').read_text(encoding='utf-8'))
+          assert all(n == 1 for n in Counter(p.ids).values()), 'Duplicate IDs'
+          assert all(h[1:] in p.ids for h in p.links if h.startswith('#')), 'Broken anchor'
+          phones = [h for h in p.links if h.startswith('tel:')]
+          assert len(phones) == 4 and len(set(phones)) == 1, 'Phone links mismatch'
+          assert p.details == p.summaries == 13, 'Disclosure count mismatch'
+          print('Static regression checks passed')
+          PY
