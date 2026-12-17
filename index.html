@@ -2,8 +2,10 @@
 (function(){
   var id=window.EWA_GA4_ID;
   if(!/^G-[A-Z0-9]+$/.test(id||""))return;
+  var key='ewa_analytics_consent', disabled='ga-disable-'+id, banner=null;
+  window[disabled]=true;
   function enable(){
-    window["ga-disable-"+id]=false;
+    window[disabled]=false;
     if(window.__ewaAnalyticsEnabled)return;
     window.__ewaAnalyticsEnabled=true;
     window.dataLayer=window.dataLayer||[];
@@ -15,21 +17,44 @@
     document.head.appendChild(s);
     document.querySelectorAll('a[href^="tel:"]').forEach(function(a){
       a.addEventListener('click',function(){
-        if(!window['ga-disable-'+id])gtag('event','phone_click',{event_category:'contact',event_label:'telephone'});
+        if(!window[disabled])gtag('event','phone_click',{event_category:'contact',event_label:'telephone'});
       });
     });
   }
-  var settings=document.createElement('button');settings.type='button';settings.textContent='Ustawienia statystyk';document.querySelector('.footer .wrap').appendChild(settings);settings.addEventListener('click',function(){window['ga-disable-'+id]=true;try{localStorage.removeItem('ewa_analytics_consent');}catch(e){} location.reload();});
-  if(localStorage.getItem('ewa_analytics_consent')==='yes'){enable();return;}
-  if(localStorage.getItem('ewa_analytics_consent')==='no')return;
-  var b=document.createElement('div');
-  b.setAttribute('role','dialog');b.setAttribute('aria-label','Zgoda na statystyki');
-  b.style.cssText='position:fixed;z-index:9999;bottom:70px;left:12px;right:12px;max-width:560px;margin:auto;background:#fff;color:#284b40;border:1px solid #b6c9bd;border-radius:12px;padding:16px;box-shadow:0 6px 24px #0003;font:14px/1.5 system-ui';
-  b.innerHTML='<strong>Anonimowe statystyki strony</strong><p style="margin:6px 0">Czy zgadzasz się na pomiar odwiedzin i kliknięć telefonu przez Google Analytics?</p><button type="button" data-choice="yes">Zgadzam się</button> <button type="button" data-choice="no">Nie zgadzam się</button>';
-  b.addEventListener('click',function(e){
-    var c=e.target.getAttribute('data-choice');if(!c)return;
-    localStorage.setItem('ewa_analytics_consent',c);b.remove();if(c==='yes')enable();
-  });
-  document.body.appendChild(b);
+  function readChoice(){try{return localStorage.getItem(key);}catch(e){return null;}}
+  function storeChoice(value){
+    try{localStorage.setItem(key,value);return localStorage.getItem(key)===value;}catch(e){return false;}
+  }
+  var settings=document.createElement('button');
+  settings.type='button';settings.textContent='Ustawienia statystyk';
+  settings.style.cssText='display:block;margin-top:16px;padding:10px 14px;cursor:pointer;font:inherit;border:1px solid #fff;border-radius:8px;color:#fff;background:transparent';
+  document.querySelector('.footer .wrap').appendChild(settings);
+  settings.addEventListener('click',function(){showPrompt(true);});
+  function showPrompt(focus){
+    if(banner){if(focus)banner.focus();return;}
+    var b=document.createElement('div');banner=b;
+    b.setAttribute('role','dialog');b.setAttribute('aria-label','Zgoda na statystyki');b.setAttribute('tabindex','-1');
+    b.style.cssText='position:fixed;z-index:9999;bottom:calc(70px + env(safe-area-inset-bottom, 0px));left:12px;right:12px;max-width:560px;margin:auto;background:#fff;color:#284b40;border:1px solid #b6c9bd;border-radius:12px;padding:16px;box-shadow:0 6px 24px #0003;font:14px/1.5 system-ui';
+    b.innerHTML='<strong>Statystyki Google Analytics</strong><p style="margin:6px 0">Czy zgadzasz się na pomiar odwiedzin i kliknięć telefonu przez Google Analytics?</p><button type="button" data-choice="yes">Zgadzam się</button> <button type="button" data-choice="no">Nie zgadzam się</button>';
+    var status=document.createElement('p');status.setAttribute('role','status');b.appendChild(status);
+    b.addEventListener('click',function(e){
+      var c=e.target.getAttribute('data-choice');if(c!=='yes'&&c!=='no')return;
+      window[disabled]=true;
+      if(!storeChoice(c)){
+        // Fail closed; try to clear any stale saved consent.
+        try{localStorage.removeItem(key);}catch(e){}
+        status.textContent='Nie można zapisać wyboru. Google Analytics jest wyłączone w tej karcie. Sprawdź ustawienia pamięci przeglądarki przed ponowną wizytą.';
+        return;
+      }
+      b.remove();banner=null;
+      if(c==='yes')enable();
+      if(focus)settings.focus();
+    });
+    document.body.appendChild(b);
+    if(focus)b.focus();
+  }
+  var choice=readChoice();
+  if(choice==='yes')enable();
+  else if(choice!=='no')showPrompt(false);
 })();
 </script></body></html>
